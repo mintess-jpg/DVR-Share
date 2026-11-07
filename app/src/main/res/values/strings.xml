@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DVR Share</string>
+    <string name="tagline">Send dashcam videos from the car to your phone</string>
+
+    <string name="state_on">Sharing is ON</string>
+    <string name="state_off">Sharing is OFF</string>
+    <string name="state_error">Could not start: %s</string>
+    <string name="btn_start">Start sharing</string>
+    <string name="btn_stop">Stop sharing</string>
+    <string name="btn_stop_short">Stop</string>
+    <string name="no_network">No network. Connect the car to Wi-Fi or a hotspot.</string>
+    <string name="tap_switch">tap address to switch (%d found)</string>
+    <string name="pin_label">PIN</string>
+    <string name="new_pin">New PIN</string>
+    <plurals name="clients">
+        <item quantity="one">%d device connected</item>
+        <item quantity="other">%d devices connected</item>
+    </plurals>
+
+    <string name="videos_title">Videos</string>
+    <string name="videos_summary">%1$d videos · %2$s</string>
+    <string name="scanning">Scanning storage…</string>
+    <string name="no_videos">No videos found yet</string>
+    <string name="perm_needed">Storage permission is needed to find videos</string>
+    <string name="no_sources">No storage folders found</string>
+    <string name="rescan">Rescan</string>
+    <string name="choose_folders">Folders</string>
+    <string name="folders_title">Video folders</string>
+    <string name="folders_message">One folder path per line. Leave empty to detect the SD card automatically.</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="sw_pin">Require PIN</string>
+    <string name="sw_autostart">Start sharing when the app opens</string>
+    <string name="sw_boot">Start sharing when the car boots</string>
+    <string name="sw_internal">Also scan internal storage</string>
+    <string name="port_label">Port %d</string>
+    <string name="change">Change</string>
+    <string name="port_title">Server port</string>
+    <string name="invalid_port">Enter a port between 1024 and 65535</string>
+
+    <string name="help_title">How to connect</string>
+    <string name="help_text">1. Turn on your phone hotspot and join it from the car Wi-Fi settings (or join the car hotspot from your phone).\n2. Press Start sharing.\n3. Scan the QR code with your phone, or open the address in any browser and enter the PIN.</string>
+
+    <string name="notif_channel">Sharing status</string>
+    <string name="notif_text">Sharing videos on port %d</string>
+</resources>

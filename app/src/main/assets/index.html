@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1418">
+<title>DVR Share</title>
+<style>
+:root{--bg:#f3f6f8;--card:#ffffff;--text:#12202a;--muted:#5d6f7b;--primary:#00838f;--on-primary:#ffffff;--line:#dbe4e9;--chip:#e2eef1;--shadow:0 1px 3px rgba(0,0,0,.12);--danger:#c62828}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1418;--card:#182028;--text:#e6eef2;--muted:#93a4af;--primary:#4dd0e1;--on-primary:#00363d;--line:#26323c;--chip:#223039;--shadow:none;--danger:#ff6b6b}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer;border:0;border-radius:999px;padding:10px 18px;background:var(--primary);color:var(--on-primary);font-weight:600}
+button.tonal{background:var(--chip);color:var(--text)}
+button.text{background:transparent;color:var(--primary);padding:8px 12px}
+button.icon{background:var(--chip);color:var(--text);width:42px;height:42px;padding:0;font-size:20px}
+input{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 14px;width:100%;outline:none}
+input:focus{border-color:var(--primary)}
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:var(--bg);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px}
+.brand svg{width:34px;height:34px}
+.spacer{flex:1}
+main{max-width:1100px;margin:0 auto;padding:14px 16px 110px}
+.panel{background:var(--card);border-radius:20px;padding:22px;box-shadow:var(--shadow);max-width:420px;margin:40px auto}
+.panel h2{margin:0 0 4px}
+.panel p{margin:0 0 14px;color:var(--muted)}
+.panel .row{display:flex;gap:10px}
+.panel input{font-size:22px;letter-spacing:.25em;text-align:center}
+.err{color:var(--danger);min-height:1.4em;margin-top:10px}
+.msg{background:var(--chip);border-radius:14px;padding:12px 14px}
+.tools{display:flex;flex-direction:column;gap:10px;margin-bottom:6px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{white-space:nowrap;background:var(--chip);color:var(--text);font-weight:500;padding:7px 14px;font-size:14px}
+.chip.on{background:var(--primary);color:var(--on-primary)}
+h3{margin:20px 4px 10px;font-size:14px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.card{background:var(--card);border-radius:18px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer;position:relative;outline:2px solid transparent;transition:outline-color .15s}
+.card.sel{outline-color:var(--primary)}
+.thumb{position:relative;aspect-ratio:16/9;background:linear-gradient(135deg,#1c2a33,#0f1a20);display:flex;align-items:center;justify-content:center}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.play{position:relative;z-index:1;width:46px;height:46px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;padding-left:3px}
+.badge{position:absolute;top:8px;left:8px;z-index:1;background:#d32f2f;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+.chk{position:absolute;top:8px;right:8px;z-index:2;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);color:transparent;display:none;align-items:center;justify-content:center;font-size:15px;font-weight:700}
+body.selecting .chk{display:flex}
+.card.sel .chk{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.info{padding:10px 14px 12px}
+.name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{color:var(--muted);font-size:13px;margin-top:2px}
+.acts{margin-top:8px}
+.acts a{color:var(--primary);font-weight:600;text-decoration:none;font-size:14px}
+#selbar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(0,0,0,.2)}
+#selbar span{flex:1;min-width:120px;font-weight:600}
+#modal{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px}
+#modal[hidden],[hidden]{display:none!important}
+#modal .top{width:100%;max-width:1100px;display:flex;align-items:center;gap:10px;color:#fff;margin-bottom:10px}
+#modal .top b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#modal video{width:100%;max-width:1100px;max-height:78vh;background:#000;border-radius:12px}
+#modal a.dlb{background:var(--primary);color:var(--on-primary);text-decoration:none;font-weight:600;border-radius:999px;padding:9px 16px}
+#perr{color:#ffd180;margin-top:10px;text-align:center}
+.empty{text-align:center;color:var(--muted);padding:50px 10px}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#00838f"/><g transform="translate(6 6) scale(1.5)"><path fill="#fff" d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></g></svg>
+    <span>DVR Share</span>
+  </div>
+  <div class="spacer"></div>
+  <button id="bRefresh" class="icon" title="Refresh" aria-label="Refresh">&#8635;</button>
+  <button id="bSelect" class="tonal">Select</button>
+</header>
+
+<main>
+  <section id="login" class="panel" hidden>
+    <h2>Enter PIN</h2>
+    <p>The PIN is shown on the car screen.</p>
+    <div class="row">
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="••••••">
+      <button id="bLogin">Open</button>
+    </div>
+    <div id="lerr" class="err"></div>
+  </section>
+
+  <section id="app" hidden>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search videos">
+      <div id="chips" class="chips"></div>
+    </div>
+    <div id="list"></div>
+    <p id="empty" class="empty" hidden>No videos found on the car storage yet.</p>
+  </section>
+
+  <p id="msg" class="msg" hidden></p>
+</main>
+
+<div id="selbar" hidden>
+  <span id="selinfo"></span>
+  <button id="bAll" class="text">Select all</button>
+  <button id="bClear" class="text">Clear</button>
+  <button id="bZip">Download ZIP</button>
+</div>
+
+<div id="modal" hidden>
+  <div class="top">
+    <b id="ptitle"></b>
+    <a id="pdl" class="dlb" href="#">Download</a>
+    <button id="pclose" class="tonal">Close</button>
+  </div>
+  <video id="player" controls playsinline></video>
+  <div id="perr" hidden>This browser cannot play this video format. Use Download instead.</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var videos = [], folder = '', query = '', selectMode = false, sel = {};
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function fmtSize(b) {
+    if (b < 1024) return b + ' B';
+    var u = ['KB', 'MB', 'GB', 'TB'], i = -1;
+    do { b /= 1024; i++; } while (b >= 1024 && i < u.length - 1);
+    return b.toFixed(1) + ' ' + u[i];
+  }
+  function show(sel_, on) { $(sel_).hidden = !on; }
+  function msg(t) { var m = $('#msg'); m.textContent = t || ''; m.hidden = !t; }
+
+  function load(refresh) {
+    fetch('/api/list' + (refresh ? '?refresh=1' : ''), { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 401) { show('#login', true); show('#app', false); return null; }
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.json();
+      })
+      .then(function (j) {
+        if (!j) return;
+        msg('');
+        show('#login', false);
+        show('#app', true);
+        videos = j.videos || [];
+        var alive = {};
+        videos.forEach(function (v) { alive[v.id] = true; });
+        Object.keys(sel).forEach(function (k) { if (!alive[k]) delete sel[k]; });
+        render();
+      })
+      .catch(function () { msg('Cannot reach the car. Check the connection and press refresh.'); });
+  }
+
+  function login() {
+    var pin = $('#pin').value.trim();
+    if (!pin) return;
+    $('#lerr').textContent = '';
+    fetch('/api/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'pin=' + encodeURIComponent(pin)
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.ok) { $('#pin').value = ''; load(false); }
+      else $('#lerr').textContent = j.locked ? 'Too many attempts. Wait a minute and try again.' : 'Wrong PIN.';
+    }).catch(function () { $('#lerr').textContent = 'Cannot reach the car.'; });
+  }
+
+  function filtered() {
+    var q = query.toLowerCase();
+    return videos.filter(function (v) {
+      return (!folder || v.folder === folder) && (!q || v.name.toLowerCase().indexOf(q) >= 0);
+    });
+  }
+
+  function renderChips() {
+    var box = $('#chips');
+    box.textContent = '';
+    var set = {};
+    videos.forEach(function (v) { set[v.folder] = true; });
+    var names = Object.keys(set).sort();
+    if (names.length < 2) return;
+    var add = function (label, value) {
+      var b = el('button', 'chip' + (folder === value ? ' on' : ''), label);
+      b.onclick = function () { folder = value; render(); };
+      box.appendChild(b);
+    };
+    add('All', '');
+    names.forEach(function (n) { add(n, n); });
+  }
+
+  function card(v) {
+    var c = el('div', 'card' + (sel[v.id] ? ' sel' : ''));
+    var th = el('div', 'thumb');
+    var img = new Image();
+    img.loading = 'lazy';
+    img.alt = '';
+    img.onerror = function () { img.remove(); };
+    img.src = '/thumb/' + v.id;
+    th.appendChild(img);
+    th.appendChild(el('span', 'play', '▶'));
+    if (v.live) th.appendChild(el('span', 'badge', 'REC'));
+    th.appendChild(el('span', 'chk', '✓'));
+    c.appendChild(th);
+
+    var d = new Date(v.mtime * 1000);
+    var info = el('div', 'info');
+    info.appendChild(el('div', 'name', v.name));
+    info.appendChild(el('div', 'meta',
+      d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' + fmtSize(v.size)));
+    var acts = el('div', 'acts');
+    var a = el('a', '', 'Download');
+    a.href = '/dl/' + v.id;
+    a.setAttribute('download', v.name);
+    a.onclick = function (e) { e.stopPropagation(); };
+    acts.appendChild(a);
+    info.appendChild(acts);
+    c.appendChild(info);
+
+    c.onclick = function () { if (selectMode) toggle(v.id); else play(v); };
+    return c;
+  }
+
+  function render() {
+    renderChips();
+    var list = $('#list');
+    list.textContent = '';
+    var items = filtered();
+    $('#empty').hidden = items.length > 0;
+    var lastDay = null, grid = null;
+    items.forEach(function (v) {
+      var day = new Date(v.mtime * 1000).toLocaleDateString(undefined,
+        { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+      if (day !== lastDay) {
+        lastDay = day;
+        list.appendChild(el('h3', '', day));
+        grid = el('div', 'grid');
+        list.appendChild(grid);
+      }
+      grid.appendChild(card(v));
+    });
+    updateSelBar();
+  }
+
+  function toggle(id) {
+    if (sel[id]) delete sel[id]; else sel[id] = true;
+    render();
+  }
+
+  function updateSelBar() {
+    var ids = Object.keys(sel), total = 0;
+    var byId = {};
+    videos.forEach(function (v) { byId[v.id] = v; });
+    ids.forEach(function (i) { if (byId[i]) total += byId[i].size; });
+    $('#selbar').hidden = !(selectMode && ids.length > 0);
+    $('#selinfo').textContent = ids.length + ' selected · ' + fmtSize(total);
+  }
+
+  function setSelectMode(on) {
+    selectMode = on;
+    document.body.classList.toggle('selecting', on);
+    $('#bSelect').textContent = on ? 'Done' : 'Select';
+    if (!on) sel = {};
+    render();
+  }
+
+  function play(v) {
+    var p = $('#player');
+    $('#ptitle').textContent = v.name;
+    $('#pdl').href = '/dl/' + v.id;
+    $('#perr').hidden = true;
+    p.src = '/stream/' + v.id;
+    $('#modal').hidden = false;
+    var pr = p.play();
+    if (pr && pr.catch) pr.catch(function () {});
+  }
+  function closePlayer() {
+    var p = $('#player');
+    p.pause();
+    p.removeAttribute('src');
+    p.load();
+    $('#modal').hidden = true;
+  }
+
+  $('#player').onerror = function () { $('#perr').hidden = false; };
+  $('#pclose').onclick = closePlayer;
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePlayer(); });
+  $('#bRefresh').onclick = function () { load(true); };
+  $('#bSelect').onclick = function () { setSelectMode(!selectMode); };
+  $('#bClear').onclick = function () { sel = {}; render(); };
+  $('#bAll').onclick = function () { filtered().forEach(function (v) { sel[v.id] = true; }); render(); };
+  $('#bZip').onclick = function () {
+    var ids = Object.keys(sel);
+    if (ids.length) location.href = '/zip?ids=' + ids.join(',');
+  };
+  $('#q').oninput = function (e) { query = e.target.value; render(); };
+  $('#bLogin').onclick = login;
+  $('#pin').onkeydown = function (e) { if (e.key === 'Enter') login(); };
+
+  load(false);
+})();
+</script>
+</body>
+</html>
