@@ -24,17 +24,6 @@ or the car boots, custom folder list and port.
 Security: the PIN is on by default (random, 6 digits, 5 wrong tries lock that IP for a minute).
 Do not disable it on public Wi-Fi: anyone on the network could otherwise see your recordings.
 
-## Build the APK on GitHub
-
-1. Create a new GitHub repository and upload everything from this folder
-   (keep the `.github/workflows/build.yml` path).
-2. Open the **Actions** tab. The *Build APK* workflow runs on every push
-   (or press *Run workflow*).
-3. When it finishes, download the **DVR-Share-apk** artifact. It contains `app-release.apk`
-   (R8-minified, resource-shrunk, signed with the debug key so it installs directly).
-
-No Gradle wrapper is needed; the workflow installs Gradle 8.9 itself.
-
 ## Notes
 
 - `targetSdk` is 28 on purpose, so classic file access to the SD card works on all head units.
