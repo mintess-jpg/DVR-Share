@@ -14,8 +14,8 @@ android {
         // targeting 28 keeps classic file access to the external SD card working on
         // every Android version without scoped-storage workarounds.
         targetSdk = 28
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildTypes {

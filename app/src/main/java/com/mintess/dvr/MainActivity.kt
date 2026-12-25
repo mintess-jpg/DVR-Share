@@ -1,6 +1,7 @@
 package com.mintess.dvr
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -45,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvSources: TextView
     private lateinit var btnRescan: MaterialButton
     private lateinit var btnFolders: MaterialButton
+    private lateinit var btnBrowse: MaterialButton
     private lateinit var swPin: MaterialSwitch
     private lateinit var swAutoStart: MaterialSwitch
     private lateinit var swBoot: MaterialSwitch
@@ -109,6 +111,7 @@ class MainActivity : AppCompatActivity() {
         tvSources = findViewById(R.id.tvSources)
         btnRescan = findViewById(R.id.btnRescan)
         btnFolders = findViewById(R.id.btnFolders)
+        btnBrowse = findViewById(R.id.btnBrowse)
         swPin = findViewById(R.id.swPin)
         swAutoStart = findViewById(R.id.swAutoStart)
         swBoot = findViewById(R.id.swBoot)
@@ -134,6 +137,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnRescan.setOnClickListener { rescanAsync() }
         btnFolders.setOnClickListener { showFoldersDialog() }
+        btnBrowse.setOnClickListener { startActivity(Intent(this, VideosActivity::class.java)) }
         btnPort.setOnClickListener { showPortDialog() }
 
         swPin.isChecked = prefs.pinRequired
@@ -232,7 +236,9 @@ class MainActivity : AppCompatActivity() {
         tvVideoCount.text = if (items.isEmpty()) {
             if (hasStoragePermission()) getString(R.string.no_videos) else getString(R.string.perm_needed)
         } else {
-            getString(R.string.videos_summary, items.size, Fmt.size(VideoRepo.totalBytes))
+            val base = getString(R.string.videos_summary, items.size, Fmt.size(VideoRepo.totalBytes))
+            val free = VideoRepo.freeBytes
+            if (free > 0L) base + " · " + getString(R.string.free_space, Fmt.size(free)) else base
         }
         val src = VideoRepo.sources
         tvSources.text = if (src.isEmpty()) getString(R.string.no_sources) else src.joinToString("\n")
@@ -314,8 +320,7 @@ class MainActivity : AppCompatActivity() {
                 prefs.port = p
                 qrKey = ""
                 if (ServerService.isRunning()) {
-                    ServerService.stop(this)
-                    ui.postDelayed({ ServerService.start(this) }, 900)
+                    ServerService.restart(this)
                 }
                 refresh()
             }

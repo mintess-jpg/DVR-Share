@@ -20,8 +20,12 @@ import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Collections
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -34,14 +38,20 @@ class DvrServer(context: Context, port: Int) : NanoHTTPD(port) {
 
     private val app: Context = context.applicationContext
     private val prefs = Prefs(app)
+    private val rng = SecureRandom()
 
     private val seen = ConcurrentHashMap<String, Long>()
+    private val sessions = ConcurrentHashMap<String, Long>()
+    @Volatile
+    private var activePin: String = prefs.pin
+
     private val failCount = HashMap<String, Int>()
     private val lockUntil = HashMap<String, Long>()
 
-    private val thumbLock = Any()
+    private val thumbSlots = Semaphore(2)
     private val thumbFailed: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private val nonThumbExt = setOf("h264", "h265")
 
     private val indexHtml: ByteArray by lazy {
         app.assets.open("index.html").use { it.readBytes() }
@@ -72,10 +82,17 @@ class DvrServer(context: Context, port: Int) : NanoHTTPD(port) {
         // Public: the web page itself (it shows the PIN form when needed).
         if (uri == "/" || uri == "/index.html") {
             val key = session.parms["k"]
-            if (key != null && prefs.pinRequired && tryPin(ip, key) == 0) {
+            if (key != null && prefs.pinRequired) {
+                val res = tryPin(ip, key)
                 val redirect = text(Status.REDIRECT_SEE_OTHER, "")
-                redirect.addHeader("Location", "/")
-                setAuthCookie(redirect)
+                when (res) {
+                    0 -> {
+                        redirect.addHeader("Location", "/")
+                        setAuthCookie(redirect)
+                    }
+                    2 -> redirect.addHeader("Location", "/?err=lock")
+                    else -> redirect.addHeader("Location", "/?err=pin")
+                }
                 return redirect
             }
             val page = fixed(
@@ -141,7 +158,13 @@ class DvrServer(context: Context, port: Int) : NanoHTTPD(port) {
                         .put("live", now - v.mtime < 60_000L)
                 )
             }
-            return json(JSONObject().put("videos", arr).put("total", VideoRepo.totalBytes))
+            return json(
+                JSONObject()
+                    .put("videos", arr)
+                    .put("total", VideoRepo.totalBytes)
+                    .put("free", VideoRepo.freeBytes)
+                    .put("capacity", VideoRepo.capacityBytes)
+            )
         }
 
         if (uri.startsWith("/thumb/")) {
@@ -166,6 +189,12 @@ class DvrServer(context: Context, port: Int) : NanoHTTPD(port) {
         }
 
         if (uri == "/zip") {
+            if (method == Method.POST) {
+                try {
+                    session.parseBody(HashMap<String, String>())
+                } catch (_: Exception) {
+                }
+            }
             val ids = (session.parms["ids"] ?: "").split(',').filter { it.isNotBlank() }.take(2000)
             val files = ids.mapNotNull { VideoRepo.find(app, it)?.file }.filter { it.isFile }
             if (files.isEmpty()) return text(Status.NOT_FOUND, "Nothing selected")
@@ -181,8 +210,11 @@ class DvrServer(context: Context, port: Int) : NanoHTTPD(port) {
     @Synchronized
     private fun tryPin(ip: String, pin: String?): Int {
         val now = System.currentTimeMillis()
+        lockUntil.entries.removeAll { it.value <= now }
+        if (failCount.size > 256) failCount.clear()
         if ((lockUntil[ip] ?: 0L) > now) return 2
-        val ok = pin != null && MessageDigest.isEqual(pin.toByteArray(), prefs.pin.toByteArray())
+        val currentPin = currentPin()
+        val ok = pin != null && MessageDigest.isEqual(pin.toByteArray(), currentPin.toByteArray())
         if (ok) {
             failCount.remove(ip)
             return 0
@@ -197,13 +229,30 @@ class DvrServer(context: Context, port: Int) : NanoHTTPD(port) {
         return 1
     }
 
-    private fun token(): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(("dvr-share:" + prefs.pin).toByteArray())
-        return digest.joinToString("") { "%02x".format(it) }
+    private fun currentPin(): String {
+        val p = prefs.pin
+        if (p != activePin) {
+            activePin = p
+            sessions.clear()
+        }
+        return p
+    }
+
+    private fun newSessionToken(): String {
+        currentPin()
+        val now = System.currentTimeMillis()
+        sessions.entries.removeAll { it.value <= now }
+        if (sessions.size > 128) sessions.clear()
+        val bytes = ByteArray(32)
+        rng.nextBytes(bytes)
+        val token = bytes.joinToString("") { "%02x".format(it) }
+        sessions[token] = now + 86_400_000L // 24 hours
+        return token
     }
 
     private fun setAuthCookie(r: Response) {
-        r.addHeader("Set-Cookie", "dvr_auth=" + token() + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")
+        val token = newSessionToken()
+        r.addHeader("Set-Cookie", "dvr_auth=$token; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax")
     }
 
     private fun cookie(session: IHTTPSession, name: String): String? {
@@ -217,8 +266,15 @@ class DvrServer(context: Context, port: Int) : NanoHTTPD(port) {
 
     private fun authed(session: IHTTPSession): Boolean {
         if (!prefs.pinRequired) return true
+        currentPin()
         val c = cookie(session, "dvr_auth") ?: return false
-        return MessageDigest.isEqual(c.toByteArray(), token().toByteArray())
+        val exp = sessions[c] ?: return false
+        val now = System.currentTimeMillis()
+        if (exp <= now) {
+            sessions.remove(c)
+            return false
+        }
+        return true
     }
 
     // ---------------------------------------------------------------- helpers
@@ -335,13 +391,23 @@ class DvrServer(context: Context, port: Int) : NanoHTTPD(port) {
     // ------------------------------------------------------------- thumbnails
 
     private fun thumbnail(v: VideoItem): File? {
+        val ext = v.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (ext in nonThumbExt) return null
+        // Skip files actively being written to avoid futile retries & high CPU.
+        if (System.currentTimeMillis() - v.mtime < 15_000L) return null
+
         val dir = File(app.cacheDir, "thumbs")
         dir.mkdirs()
         val out = File(dir, v.id + "_" + v.mtime + ".jpg")
         if (out.exists() && out.length() > 0L) return out
         if (thumbFailed.contains(out.name)) return null
-        return synchronized(thumbLock) {
+        if (thumbFailed.size > 500) thumbFailed.clear()
+
+        if (!thumbSlots.tryAcquire(2, TimeUnit.SECONDS)) return null
+        return try {
             if (out.exists() && out.length() > 0L) out else generateThumbnail(v, out)
+        } finally {
+            thumbSlots.release()
         }
     }
 

@@ -26,6 +26,11 @@
     <string name="no_sources">No storage folders found</string>
     <string name="rescan">Rescan</string>
     <string name="choose_folders">Folders</string>
+    <string name="browse_videos">Play on car screen</string>
+    <string name="free_space">%s free</string>
+    <string name="back">Back</string>
+    <string name="player_unsupported">This format cannot be played on the car screen. Open it on your phone or laptop instead.</string>
+    <string name="player_file_missing">Video file not found.</string>
     <string name="folders_title">Video folders</string>
     <string name="folders_message">One folder path per line. Leave empty to detect the SD card automatically.</string>
 

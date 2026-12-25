@@ -40,21 +40,55 @@ object VideoRepo {
         private set
 
     @Volatile
+    var freeBytes: Long = 0L
+        private set
+
+    @Volatile
+    var capacityBytes: Long = 0L
+        private set
+
+    @Volatile
     private var index: Map<String, VideoItem> = emptyMap()
 
     @Volatile
     private var scannedAt = 0L
 
-    fun list(ctx: Context, maxAgeMs: Long = 8000): List<VideoItem> {
-        if (System.currentTimeMillis() - scannedAt > maxAgeMs) rescan(ctx)
+    @Volatile
+    private var scanning = false
+
+    fun list(ctx: Context, maxAgeMs: Long = 10_000): List<VideoItem> {
+        if (scannedAt == 0L) {
+            rescan(ctx)
+        } else if (System.currentTimeMillis() - scannedAt > maxAgeMs) {
+            rescanAsync(ctx)
+        }
         return items
     }
 
     fun find(ctx: Context, id: String): VideoItem? {
         val hit = index[id]
         if (hit != null) return hit
-        if (System.currentTimeMillis() - scannedAt > 2000) rescan(ctx)
+        if (scannedAt == 0L) {
+            rescan(ctx)
+            return index[id]
+        }
+        if (System.currentTimeMillis() - scannedAt > 10_000) rescanAsync(ctx)
         return index[id]
+    }
+
+    fun rescanAsync(ctx: Context, onDone: (() -> Unit)? = null) {
+        if (scanning) return
+        scanning = true
+        val app = ctx.applicationContext
+        Thread {
+            try {
+                rescan(app)
+            } catch (_: Throwable) {
+            } finally {
+                scanning = false
+                onDone?.invoke()
+            }
+        }.start()
     }
 
     fun rescan(ctx: Context) {
@@ -68,7 +102,42 @@ object VideoRepo {
             index = unique.associateBy { it.id }
             sources = roots.map { it.absolutePath }
             totalBytes = unique.sumOf { it.size }
+            val primary = roots.firstOrNull()
+            freeBytes = try { primary?.usableSpace ?: 0L } catch (_: Exception) { 0L }
+            capacityBytes = try { primary?.totalSpace ?: 0L } catch (_: Exception) { 0L }
             scannedAt = System.currentTimeMillis()
+            pruneThumbs(app, unique)
+        }
+    }
+
+    private fun pruneThumbs(ctx: Context, current: List<VideoItem>) {
+        try {
+            val dir = File(ctx.cacheDir, "thumbs")
+            if (!dir.isDirectory) return
+            val files = dir.listFiles() ?: return
+            val validNames = HashSet<String>(current.size)
+            for (v in current) validNames.add(v.id + "_" + v.mtime + ".jpg")
+
+            val kept = ArrayList<File>()
+            var total = 0L
+            for (f in files) {
+                if (f.name !in validNames) {
+                    f.delete()
+                } else {
+                    kept.add(f)
+                    total += f.length()
+                }
+            }
+            val maxBytes = 20L * 1024L * 1024L
+            if (total > maxBytes) {
+                kept.sortBy { it.lastModified() }
+                for (f in kept) {
+                    if (total <= maxBytes) break
+                    val len = f.length()
+                    if (f.delete()) total -= len
+                }
+            }
+        } catch (_: Throwable) {
         }
     }
 

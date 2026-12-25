@@ -105,10 +105,11 @@ body.selecting .chk{display:flex}
 <div id="modal" hidden>
   <div class="top">
     <b id="ptitle"></b>
+    <button id="psnap" class="tonal" type="button">Snapshot</button>
     <a id="pdl" class="dlb" href="#">Download</a>
-    <button id="pclose" class="tonal">Close</button>
+    <button id="pclose" class="tonal" type="button">Close</button>
   </div>
-  <video id="player" controls playsinline></video>
+  <video id="player" controls playsinline crossorigin="anonymous"></video>
   <div id="perr" hidden>This browser cannot play this video format. Use Download instead.</div>
 </div>
 
@@ -285,7 +286,22 @@ body.selecting .chk{display:flex}
     $('#modal').hidden = true;
   }
 
+  function snapshot() {
+    var p = $('#player');
+    if (!p.videoWidth || !p.videoHeight) return;
+    var cv = document.createElement('canvas');
+    cv.width = p.videoWidth;
+    cv.height = p.videoHeight;
+    cv.getContext('2d').drawImage(p, 0, 0, cv.width, cv.height);
+    var a = document.createElement('a');
+    var base = ($('#ptitle').textContent || 'snapshot').replace(/\.[^.]+$/, '');
+    a.download = base + '.jpg';
+    a.href = cv.toDataURL('image/jpeg', 0.92);
+    a.click();
+  }
+
   $('#player').onerror = function () { $('#perr').hidden = false; };
+  $('#psnap').onclick = snapshot;
   $('#pclose').onclick = closePlayer;
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePlayer(); });
   $('#bRefresh').onclick = function () { load(true); };
@@ -294,12 +310,31 @@ body.selecting .chk{display:flex}
   $('#bAll').onclick = function () { filtered().forEach(function (v) { sel[v.id] = true; }); render(); };
   $('#bZip').onclick = function () {
     var ids = Object.keys(sel);
-    if (ids.length) location.href = '/zip?ids=' + ids.join(',');
+    if (!ids.length) return;
+    var f = document.createElement('form');
+    f.method = 'POST';
+    f.action = '/zip';
+    f.style.display = 'none';
+    var inp = document.createElement('input');
+    inp.name = 'ids';
+    inp.value = ids.join(',');
+    f.appendChild(inp);
+    document.body.appendChild(f);
+    f.submit();
+    document.body.removeChild(f);
   };
   $('#q').oninput = function (e) { query = e.target.value; render(); };
   $('#bLogin').onclick = login;
   $('#pin').onkeydown = function (e) { if (e.key === 'Enter') login(); };
 
+  var params = new URLSearchParams(location.search);
+  var qerr = params.get('err');
+  if (qerr) {
+    $('#lerr').textContent = qerr === 'lock'
+      ? 'Too many attempts. Wait a minute and try again.'
+      : 'Wrong or expired PIN. Check the car screen.';
+    if (history.replaceState) history.replaceState(null, '', '/');
+  }
   load(false);
 })();
 </script>
